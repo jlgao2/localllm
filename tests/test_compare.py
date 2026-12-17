@@ -29,6 +29,39 @@ def test_plain_and_piped_use_verified_chat(monkeypatch, capsys, pipe, expected):
     assert capsys.readouterr().out.strip() == expected
 
 
+def test_live_chunks(monkeypatch):
+    chat = runpy.run_path(str(BIN / "compare.py"))["chat"]
+    monkeypatch.setattr(sys, "stdin", io.StringIO("exit\n"))
+    output = io.BytesIO()
+    monkeypatch.setattr(sys, "stdout", io.TextIOWrapper(output, encoding="utf-8"))
+
+    def base(messages):
+        assert output.getvalue().endswith(b"Base: ")
+        yield "hel"
+        captured = output.getvalue().decode()
+        assert "Base: hel" in captured
+        yield "lo"
+
+    def trained(messages):
+        assert output.getvalue().endswith(b"Trained: ")
+        yield "wor"
+        captured = output.getvalue().decode()
+        assert "Trained: wor" in captured
+        yield "ld"
+
+    chat(base, trained, "start")
+    text = output.getvalue().decode()
+    assert text.index("Base: hello") < text.index("Trained: world")
+
+
+def test_silent_replies(monkeypatch, capsys):
+    chat = runpy.run_path(str(BIN / "compare.py"))["chat"]
+    monkeypatch.setattr(sys, "stdin", io.StringIO("exit\n"))
+    chat(lambda messages: iter(()), lambda messages: iter([""]), "start")
+    text = capsys.readouterr().out
+    assert "Base: [silent]" in text and "Trained: [silent]" in text
+
+
 def test_histories_and_reset(monkeypatch, capsys):
     chat = runpy.run_path(str(BIN / "compare.py"))["chat"]
     monkeypatch.setattr(sys, "stdin", io.StringIO("\nfollow\n/reset\nfresh\nexit\nunused\n"))
@@ -37,7 +70,8 @@ def test_histories_and_reset(monkeypatch, capsys):
     def responder(name):
         def reply(messages):
             seen.append([(m["role"], m["content"]) for m in messages])
-            return name
+            yield name[:2]
+            yield name[2:]
         return reply
 
     chat(responder("apples"), responder("pears"), "start")
@@ -61,12 +95,15 @@ def test_failure_keeps_histories_aligned(monkeypatch, capsys):
     def reply(messages):
         observed.append([m["content"] for m in messages])
         if len(observed) == 4:
+            yield "partial"
             raise RuntimeError("generation failed")
-        return "done"
+        yield "done"
 
     chat(reply, reply, "")
     assert observed[-2:] == [["ok", "done", "next"]] * 2
-    assert "generation failed" in capsys.readouterr().err
+    captured = capsys.readouterr()
+    assert "Trained: partial" in captured.out
+    assert "generation failed" in captured.err
 
 
 def test_missing_checkpoint(tmp_path):

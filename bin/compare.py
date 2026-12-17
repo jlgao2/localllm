@@ -20,7 +20,7 @@ def load_pair(run: Path):
 
     os.environ["HF_HUB_OFFLINE"] = "1"
     import mlx.core as mx
-    from mlx_lm import generate, load
+    from mlx_lm import load, stream_generate
 
     mx.set_cache_limit(512 * 1024**2)
     base, tokenizer = load(str(source))
@@ -39,11 +39,23 @@ def load_pair(run: Path):
             tokens = tokenizer.encode(text, add_special_tokens=False)
             if len(tokens) + 512 > model.args.max_position_embeddings:
                 raise ValueError("Chat is full. Use /reset or shorten your message.")
-            return generate(model, tokenizer, prompt=tokens, max_tokens=512, verbose=False).strip()
+            for chunk in stream_generate(model, tokenizer, prompt=tokens, max_tokens=512):
+                yield chunk.text
 
         return reply
 
     return responder(base), responder(trained)
+
+
+def print_reply(label, pieces):
+    print(f"\n{label}: ", end="", flush=True)
+    text = ""
+    for piece in pieces:
+        print(piece, end="", flush=True)
+        text += piece
+    text = text.strip()
+    print("" if text else "[silent]", flush=True)
+    return text
 
 
 def chat(base, trained, initial: str):
@@ -65,13 +77,12 @@ def chat(base, trained, initial: str):
             continue
         user = {"role": "user", "content": prompt}
         try:
-            first = base(left + [user])
-            print(f"\nBase: {first or '[silent]'}", flush=True)
-            second = trained(right + [user])
+            first = print_reply("Base", base(left + [user]))
+            second = print_reply("Trained", trained(right + [user]))
         except Exception as exc:
+            print(flush=True)
             print(f"Turn discarded for both models: {exc}", file=sys.stderr)
             continue
-        print(f"\nTrained: {second or '[silent]'}", flush=True)
         left.extend([user, {"role": "assistant", "content": first}])
         right.extend([user, {"role": "assistant", "content": second}])
 
