@@ -4,6 +4,7 @@ import json
 import os
 import sys
 import urllib.request
+from pathlib import Path
 
 PORT = os.environ.get("PROXY_PORT", "8100")
 URL = f"http://127.0.0.1:{PORT}/v1/chat/completions"
@@ -31,6 +32,11 @@ def ask_with_status(messages: list) -> str:
 
 
 def main() -> None:
+    if sys.argv[1:2] == ["--compare"]:
+        folder = Path(__file__).resolve().parent
+        python = folder.parent / ".venv/bin/python"
+        os.execv(python, [str(python), str(folder / "compare.py"), *sys.argv[2:]])
+
     history: list = []
     stdin_text = "" if sys.stdin.isatty() else sys.stdin.read().strip()
     if len(sys.argv) > 1 or stdin_text:  # one-shot mode
