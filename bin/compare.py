@@ -4,7 +4,7 @@ import os
 import sys
 from pathlib import Path
 
-RUN = Path(__file__).resolve().parents[2] / "curiosity-coach/.superpowers/qwen-20261217/run"
+RUN = Path(__file__).resolve().parents[2] / "curiosity-coach/.superpowers/cross-subject-20261217/2048/raw"
 
 
 def load_pair(run: Path):
@@ -24,6 +24,7 @@ def load_pair(run: Path):
 
     mx.set_cache_limit(512 * 1024**2)
     base, tokenizer = load(str(source))
+    tokenizer.eos_token_ids = (151643, 151645)
     base.set_dtype(mx.float32)
     mx.eval(base.parameters())
     trained, _ = load(str(source), lazy=True)

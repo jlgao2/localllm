@@ -4,6 +4,8 @@ import runpy
 import subprocess
 import sys
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -104,6 +106,36 @@ def test_failure_keeps_histories_aligned(monkeypatch, capsys):
     captured = capsys.readouterr()
     assert "Trained: partial" in captured.out
     assert "generation failed" in captured.err
+
+
+def test_selected_source():
+    run = runpy.run_path(str(BIN / "compare.py"))["RUN"]
+    assert run.name == "raw"
+    assert run.parent.name == "2048"
+
+
+@pytest.mark.parametrize("stop", [151643, 151645])
+def test_both_replies_stop_at_end_marker(tmp_path, monkeypatch, stop):
+    (tmp_path / "results.json").write_text('{"model":".","status":"complete","selected_pass":1}')
+    (tmp_path / "best.safetensors").touch()
+    monkeypatch.setenv("HF_HUB_OFFLINE", "1")
+    monkeypatch.setitem(sys.modules, "mlx", MagicMock())
+    monkeypatch.setitem(sys.modules, "mlx.core", sys.modules["mlx"].core)
+    model = MagicMock()
+    model.args.max_position_embeddings = 1024
+    tokenizer = MagicMock(eos_token_ids=set())
+
+    def stream(model, tokenizer, **kwargs):
+        for token, text in [(1, "hello"), (stop, "end"), (2, "next")]:
+            if token in tokenizer.eos_token_ids:
+                break
+            yield SimpleNamespace(text=text)
+
+    library = SimpleNamespace(load=lambda *a, **kw: (model, tokenizer), stream_generate=stream)
+    monkeypatch.setitem(sys.modules, "mlx_lm", library)
+    load_pair = runpy.run_path(str(BIN / "compare.py"))["load_pair"]
+    for reply in load_pair(tmp_path):
+        assert "".join(reply([{"role": "user", "content": "Hi"}])) == "hello"
 
 
 def test_missing_checkpoint(tmp_path):
