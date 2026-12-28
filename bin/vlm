@@ -103,7 +103,7 @@ def main() -> None:
         print(ask_with_status(messages))
         return
 
-    print("locallmm vision chat — attach images by path/URL; Ctrl-D or 'exit' to quit")
+    print("localllm vision chat — attach images by path/URL; Ctrl-D or 'exit' to quit")
     history: list = []
     while True:
         try:
@@ -120,7 +120,7 @@ def main() -> None:
         try:
             answer = ask_with_status(history)
         except Exception as exc:
-            print(f"error: {exc}\n(is the vision server up? run: locallmm vision-start)")
+            print(f"error: {exc}\n(images need Qwen4; run: localllm restart qwen)")
             history.pop()
             continue
         print(f"\n{answer}")

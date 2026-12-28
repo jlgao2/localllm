@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # mlx-supervisor — keeps mlx_vlm.server running, auto-restarts it if it crashes.
 # mlx_vlm.server (not mlx_lm.server) because Qwen4 needs it, and it also reads images.
-# Launched by `locallmm start`; stopped together with its child by `locallmm stop`.
+# Launched by `localllm start`; stopped together with its child by `localllm stop`.
 # Deliberately NO `set -e`: mlx_vlm.server exiting non-zero is expected (that is
 # the whole point) and must not kill this supervisor.
 set -uo pipefail
@@ -15,6 +15,11 @@ set +a
 MLX_PORT="${MLX_PORT:-8000}"
 MLX_MODEL="${MLX_MODEL:-lmstudio-community/Qwen4-35B-A3B-MLX-4bit}"
 
+# Reuse already-read prompt text between turns, in memory only (the disk copy would store your prompts).
+export APC_ENABLED="${APC_ENABLED:-1}" APC_DISK_ENABLED="${APC_DISK_ENABLED:-0}"
+# Automatic sizes refuse prompts from about 25k tokens with Qwen4 on 48 GB; these were tested to 57k.
+export APC_MEMORY_RESERVE_GB="${APC_MEMORY_RESERVE_GB:-1}" APC_MEMORY_MAX_GB="${APC_MEMORY_MAX_GB:-2}"
+
 child=""
 shutdown() { [ -n "$child" ] && kill "$child" 2>/dev/null; exit 0; }
 trap shutdown TERM INT
@@ -22,7 +27,7 @@ trap shutdown TERM INT
 while true; do
   echo "[$(date '+%Y-%m-%d %H:%M:%S')] starting mlx_vlm.server ($MLX_MODEL) on :$MLX_PORT"
   "$VENV/bin/mlx_vlm.server" --model "$MLX_MODEL" \
-    --host 127.0.0.1 --port "$MLX_PORT" &
+    --host 127.0.0.1 --port "$MLX_PORT" --thinking-budget 2048 &
   child=$!
   wait "$child"
   code=$?

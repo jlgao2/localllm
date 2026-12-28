@@ -17,9 +17,9 @@ from verifier import verify, verifier_available
 
 MLX_URL = f"http://127.0.0.1:{os.environ.get('MLX_PORT', '8000')}/v1/chat/completions"
 MLX_MODEL = os.environ.get("MLX_MODEL", "local")
-MODEL_NAME = "locallmm-verify"
+MODEL_NAME = "localllm-verify"
 
-app = FastAPI(title="locallmm verify-correct proxy")
+app = FastAPI(title="localllm verify-correct proxy")
 
 
 @app.get("/health")

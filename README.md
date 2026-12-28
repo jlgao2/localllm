@@ -1,39 +1,45 @@
-# locallmm — local AI stack
+# localllm — local AI stack
 
 A terminal-driven local AI setup for Apple Silicon: a local MLX model, a
-verify-correct proxy backed by a swappable cloud model, and the Hermes Agent
+verify-correct proxy backed by a swappable cloud model, and the Pi agent
 harness.
 
 ## Components
 
-- **Engine** — `mlx_vlm.server` runs Qwen4-35B-A3B (4-bit MLX, ~33 GB in use) on
-  `:8000`. It reads images too. Reasoning is off unless a request sets
-  `reasoning_effort` (`low` / `high` / `xhigh`); the proxy doesn't set it.
+- **Model** — one at a time on `:8000`:
+
+  | Name | Model | Runs on | Good for |
+  |---|---|---|---|
+  | `qwen` (default) | Qwen4-35B-A3B, 4-bit | MLX | speed (~60 tokens/s), images |
+  | `muse` | Muse Glimmer 1.5 30B | Strata | steadier in tests, images; ~15 tokens/s |
+  | `inkling` | Inkling 2 Mini | Strata | trying it out; 20 GB download on first start |
+
 - **Verify-correct proxy** — `:8100`; drafts locally, then a cloud model verifies
   and corrects. Degrades to the local draft if no key / offline.
 - **`llm`** — quick verified chat.
 - **`vlm`** — quick vision chat (image + prompt) against the same model on `:8000`.
-- **`hermes chat`** — the agent harness (tools, memory, multi-step).
+- **`agent`** — opens Pi, the agent harness, on whichever model is running.
 
 ## Setup
 
 1. `cp .env.example .env` and fill in an API key (optional — works without one).
-2. `bin/locallmm start` — starts both servers (first model load ~20-40s).
+2. `bin/localllm start` — starts both servers (first model load ~20-40s).
 3. Add `bin/` to PATH — append to `~/.zshrc` (point at wherever you cloned the
    repo; the scripts locate the rest themselves):
-   `export PATH="$HOME/Projects/locallmm/bin:$PATH"`
+   `export PATH="$HOME/Projects/localllm/bin:$PATH"`
 
 ## Commands
 
 | Command | Purpose |
 |---|---|
-| `locallmm start` / `stop` / `restart` / `status` | manage the servers |
+| `localllm start [qwen\|muse\|inkling]` | start a model and the proxy |
+| `localllm restart muse` | switch model |
+| `localllm stop` / `status` | stop everything / see what is running |
 | `llm` | interactive verified chat |
 | `llm "a question"` | one-shot verified answer |
 | `cmd \| llm "instruction"` | pipe stdin into a verified one-shot |
 | `vlm "what's this?" img.png` | one-shot vision query (image path/URL + prompt) |
-| `agent` | preflight the stack, then `hermes chat` from cwd |
-| `hermes chat` | agentic assistant (auto-loads `AGENTS.md` from cwd) |
+| `agent` | start the model if needed, then open Pi in the current directory |
 
 CLI examples:
 
@@ -46,8 +52,8 @@ cd ~/Projects/myrepo && agent
 
 ## Vision
 
-Qwen4 reads images itself, so vision uses the main server started by
-`locallmm start` — there is no separate vision server.
+`vlm` uses Qwen4 on the main server started by `localllm start` — there is no
+separate vision server.
 
 ```
 vlm "what's in this screenshot?" shot.png
@@ -60,20 +66,22 @@ attached as an image; everything else is the prompt. Vision goes straight to the
 MLX server — it does not pass through the verify-correct proxy. `vlm` reads
 `MLX_PORT` / `MLX_MODEL` from `.env`.
 
-## Using the local model in Hermes Agent
+## The agent harness
 
-Hermes Agent's `lmstudio` provider is wired to the local MLX server via
-`LM_BASE_URL` in `~/.hermes/.env`. Your existing Hermes default model is
-untouched — to run the agent on the local model:
+`agent` runs [Pi](https://github.com/earendil-works/pi) 1.12.0, installed with
+`npm install -g --ignore-scripts @earendil-works/pi-coding-agent@1.12.0`. Its first
+request is about 1,600 tokens, against 10,000 or more for Hermes and OpenCode, which
+matters when this machine reads the prompt.
 
-```
-hermes chat --provider lmstudio --model <your MLX_MODEL value from .env>
-```
+**Pi runs shell commands without asking.** Use it in folders under git.
 
-Use the exact `MLX_MODEL` value: `mlx_vlm.server` unloads its model to fetch
-whatever model a request names.
+Model settings are in `~/.pi/agent/models.json`. Keep `temperature` at 1.0: at the
+server's default of 0, Qwen4 rambles until it runs out of tokens. Ask the MLX server only
+for the loaded model (`localllm running`): it unloads that model to fetch any other name.
 
-Or switch to it mid-session with Hermes's `/model` command.
+Strata is pinned to v0.2.44 (in `bin/localllm`). Install:
+`STRATA_FEED=https://github.com/Niko1221/Strata/releases/download/v0.2.44 sh install.sh`,
+with `install.sh` from the same release.
 
 ## Editor integration
 
@@ -84,7 +92,8 @@ config.
 
 ## Configuration (`.env`)
 
-- `MLX_MODEL` — the local model: a Hugging Face id or a local folder that
+- `LOCAL_MODEL` — what `localllm start` runs: `qwen` (default), `muse` or `inkling`.
+- `MLX_MODEL` — the Qwen4 weights: a Hugging Face id or a local folder that
   mlx-vlm can load. Default `lmstudio-community/Qwen4-35B-A3B-MLX-4bit`.
   Anything calling `:8000` directly must send this exact name as `model`.
 - `VERIFIER_PROVIDER` / `VERIFIER_MODEL` — pick the cloud verifier and cost tier:
@@ -97,7 +106,7 @@ config.
 
 ## Troubleshooting
 
-- `mlx: not responding` → check `.run/mlx.log`; the model may still be loading.
+- `model: not responding` → check `.run/mlx.log` (Qwen4) or `strata logs` (Muse, Inkling); the model may still be loading.
 - Out of memory → stop other heavy apps (simulators), or switch `MLX_MODEL` to a
   smaller model such as `mlx-community/Qwen3.8-27B-4bit` (about half the memory).
 - Answers tagged `⚠ unverified` → no verifier API key set; add one to `.env`.

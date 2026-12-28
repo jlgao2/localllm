@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+# localllm — start / stop / status for the local AI stack: one model and the verify proxy.
+# Qwen4 runs on MLX (fast, reads images); Muse Glimmer and Inkling 2 Mini run on Strata.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+VENV="$ROOT/.venv"
+RUN="$ROOT/.run"
+STRATA="$HOME/.local/bin/strata"
+mkdir -p "$RUN"
+
+set -a
+[ -f "$ROOT/.env" ] && . "$ROOT/.env"
+set +a
+MLX_PORT="${MLX_PORT:-8000}"
+PROXY_PORT="${PROXY_PORT:-8100}"
+LOCAL_MODEL="${LOCAL_MODEL:-qwen}"
+
+# Stay on the Strata release this was tested with; `strata launch` otherwise updates its engines itself.
+export STRATA_NO_AUTO_UPDATE=1 STRATA_UPDATE_CHECK=0
+export STRATA_UPDATE_FEED=https://github.com/Niko1221/Strata/releases/download/v0.2.44
+
+_alive() { [ -f "$1" ] && kill -0 "$(cat "$1")" 2>/dev/null; }
+_up() { curl -fsS -m 3 "http://127.0.0.1:$1/health" >/dev/null 2>&1; }
+
+# Always name the build: without --model Strata picks, and downloads, one of its own.
+strata_args() {
+  case "$1" in
+    muse)    echo "--family glimmer --model gsq-rco-iq3_s" ;;
+    inkling) echo "--family inkling-2-mini --model sq-20" ;;
+    *) echo "localllm: unknown model '$1' (use qwen, muse or inkling)" >&2; return 1 ;;
+  esac
+  echo "--context 128k --vision on --tune skip --access local --port $MLX_PORT --no-api-key --yes --no-tui"
+}
+
+engine() { [ "$1" = qwen ] && echo mlx || echo strata; }
+
+start() {
+  local name="${1:-$LOCAL_MODEL}" args=""
+  [ "$(engine "$name")" = mlx ] || args="$(strata_args "$name")"
+  if _up "$MLX_PORT"; then
+    echo "model: already running (to switch: localllm restart qwen|muse|inkling)"
+  elif [ -z "$args" ]; then
+    echo "model: starting Qwen4 on :$MLX_PORT  [auto-restart, log: $RUN/mlx.log]"
+    nohup "$ROOT/bin/mlx-supervisor" >"$RUN/mlx.log" 2>&1 &
+    echo $! >"$RUN/mlx.pid"
+  else
+    # shellcheck disable=SC2086  # one word per argument
+    "$STRATA" launch $args
+  fi
+  if _alive "$RUN/proxy.pid"; then
+    echo "proxy: already running"
+  else
+    echo "proxy: starting verify-correct proxy on :$PROXY_PORT"
+    nohup "$VENV/bin/python" -m uvicorn verify_proxy:app --app-dir "$ROOT/proxy" \
+      --host 127.0.0.1 --port "$PROXY_PORT" >"$RUN/proxy.log" 2>&1 &
+    echo $! >"$RUN/proxy.pid"
+  fi
+}
+
+stop() {
+  for name in proxy mlx; do
+    _alive "$RUN/$name.pid" && kill "$(cat "$RUN/$name.pid")" && echo "$name: stopped"
+    rm -f "$RUN/$name.pid"
+  done
+  "$STRATA" launch --stop
+}
+
+# Name of the loaded model: MLX reports it as loaded_model, Strata as model.
+running() {
+  local health
+  health="$(curl -fsS -m 3 "http://127.0.0.1:$MLX_PORT/health" 2>/dev/null)" || return 0
+  echo "$health" | python3 -c 'import json,sys; h=json.load(sys.stdin); print(h.get("loaded_model") or (h.get("loaded") and h.get("model")) or "")'
+}
+
+status() {
+  if _up "$MLX_PORT"; then
+    echo "model: $(running) on :$MLX_PORT"
+  else
+    echo "model: not responding on :$MLX_PORT"
+  fi
+  _up "$PROXY_PORT" && echo "proxy: responding on :$PROXY_PORT" || echo "proxy: not responding on :$PROXY_PORT"
+}
+
+case "${1:-}" in
+  start)       start "${2:-}" ;;
+  stop)        stop ;;
+  restart)     stop; start "${2:-}" ;;
+  status)      status ;;
+  running)     running ;;
+  engine)      engine "${2:-$LOCAL_MODEL}" ;;
+  strata-args) strata_args "${2:-$LOCAL_MODEL}" ;;
+  *) echo "usage: localllm {start|stop|restart|status} [qwen|muse|inkling]"; exit 1 ;;
+esac

@@ -1,12 +1,12 @@
-# AGENTS.md — locallmm
+# AGENTS.md — localllm
 
-Local AI stack for Apple Silicon. MLX engine + verify-correct proxy + Hermes
-harness. See `README.md` for user-facing docs.
+Local AI stack for Apple Silicon. Qwen4 on MLX or Muse/Inkling on Strata, a
+verify-correct proxy, and the Pi harness. See `README.md` for user-facing docs.
 
 ## Layout
 
-- `bin/locallmm` — start/stop/status for both servers
-- `bin/mlx-supervisor` — auto-restarts mlx_lm.server on crash
+- `bin/localllm` — start/stop/status for the model (qwen, muse, inkling) and proxy
+- `bin/mlx-supervisor` — runs Qwen4 on mlx_vlm.server, restarts it on crash (curiosity-coach calls this directly)
 - `bin/llm` — quick verified chat CLI (stdlib urllib)
 - `proxy/verify_proxy.py` — FastAPI OpenAI-compatible proxy on :8100
 - `proxy/verifier.py` — multi-provider cloud verifier (anthropic | openai | deepseek | openai-compatible)
@@ -15,7 +15,7 @@ harness. See `README.md` for user-facing docs.
 
 ## Commands
 
-- `bin/locallmm {start|stop|restart|status}`
+- `bin/localllm {start|stop|restart|status}`
 - `cd proxy && pytest` — run proxy tests (no live LLM needed; uses mocks)
 - `bin/llm "question"` — one-shot verified answer
 

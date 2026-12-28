@@ -46,7 +46,7 @@ def main() -> None:
         history.append({"role": "user", "content": prompt})
         print(ask_with_status(history))
         return
-    print("locallmm chat — Ctrl-D or 'exit' to quit")
+    print("localllm chat — Ctrl-D or 'exit' to quit")
     while True:
         try:
             prompt = input("\n› ")
@@ -61,7 +61,7 @@ def main() -> None:
         try:
             answer = ask_with_status(history)
         except Exception as exc:
-            print(f"error: {exc}\n(is the stack up? run: locallmm status)")
+            print(f"error: {exc}\n(is the stack up? run: localllm status)")
             history.pop()
             continue
         print(f"\n{answer}")
