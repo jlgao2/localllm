@@ -3,7 +3,8 @@
 # Pi runs shell commands without asking. Model settings live in ~/.pi/agent/models.json.
 set -euo pipefail
 
-LOCALLLM="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/localllm"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+LOCALLLM="$ROOT/bin/localllm"
 
 model="$("$LOCALLLM" running || true)"
 if [ -z "$model" ]; then
@@ -16,4 +17,10 @@ if [ -z "$model" ]; then
 fi
 [ -n "$model" ] || { echo "agent: the model did not start; see: localllm status" >&2; exit 1; }
 
-exec pi --provider local --model "$model" --thinking low "$@"
+# Complex requests go to CLOUD_MODEL; /route local inside Pi, or ROUTE=local, keeps everything on this Mac.
+setting() { sed -n "s/^$1=\([^ #]*\).*/\1/p" "$ROOT/.env" 2>/dev/null | tail -1; }
+export LOCALLLM_RUNNING="$model"
+export CLOUD_MODEL="${CLOUD_MODEL:-$(setting CLOUD_MODEL)}" ROUTE="${ROUTE:-$(setting ROUTE)}"
+export DEEPSEEK_API_KEY="${DEEPSEEK_API_KEY:-$(setting DEEPSEEK_API_KEY)}" ZAI_API_KEY="${ZAI_API_KEY:-$(setting ZAI_API_KEY)}"
+
+exec pi -e "$ROOT/pi/orchestrate.ts" --provider local --model "$model" --thinking low "$@"

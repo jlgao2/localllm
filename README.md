@@ -73,6 +73,16 @@ MLX server — it does not pass through the verify-correct proxy. `vlm` reads
 request is about 1,600 tokens, against 10,000 or more for Hermes and OpenCode, which
 matters when this machine reads the prompt.
 
+### Complex requests go to a cloud model
+
+The local model first sorts each request (about 2 seconds). Simple ones stay on this
+Mac. Complex ones go to `CLOUD_MODEL` (default `deepseek/deepseek-v4-pro`), which plans
+and hands legwork back to the local model with a `delegate` tool (`pi/orchestrate.ts`).
+
+**A complex request sends the whole conversation so far to that provider, including any
+file contents in it.** To stop that: `/route local` inside Pi, `ROUTE=local agent`, or
+`ROUTE=local` in `.env`. `/route cloud` forces the cloud and `/route auto` goes back.
+
 **Pi runs shell commands without asking.** Use it in folders under git.
 
 Model settings are in `~/.pi/agent/models.json`. Keep `temperature` at 1.0: at the

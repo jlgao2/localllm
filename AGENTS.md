@@ -7,6 +7,7 @@ verify-correct proxy, and the Pi harness. See `README.md` for user-facing docs.
 
 - `bin/localllm` — start/stop/status for the model (qwen, muse, inkling) and proxy
 - `bin/mlx-supervisor` — runs Qwen4 on mlx_vlm.server, restarts it on crash (curiosity-coach calls this directly)
+- `bin/agent` + `pi/orchestrate.ts` — Pi, sending complex requests to a cloud model
 - `bin/llm` — quick verified chat CLI (stdlib urllib)
 - `proxy/verify_proxy.py` — FastAPI OpenAI-compatible proxy on :8100
 - `proxy/verifier.py` — multi-provider cloud verifier (anthropic | openai | deepseek | openai-compatible)
