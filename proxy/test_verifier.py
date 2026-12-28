@@ -17,6 +17,20 @@ def test_verifier_available_false_when_key_missing(monkeypatch):
     assert verifier.verifier_available() is False
 
 
+def test_zai_provider_available_when_key_set(monkeypatch):
+    monkeypatch.setenv("VERIFIER_PROVIDER", "zai")
+    monkeypatch.setenv("ZAI_API_KEY", "zai-test-key")
+    importlib.reload(verifier)
+    assert verifier.verifier_available() is True
+
+
+def test_zai_provider_not_available_when_key_missing(monkeypatch):
+    monkeypatch.setenv("VERIFIER_PROVIDER", "zai")
+    monkeypatch.delenv("ZAI_API_KEY", raising=False)
+    importlib.reload(verifier)
+    assert verifier.verifier_available() is False
+
+
 def test_parse_corrected():
     verdict, answer = verifier._parse("VERDICT: corrected\nThe fixed answer.")
     assert verdict == "corrected"

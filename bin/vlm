@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""vlm — quick vision chat against the local mlx-vlm server.
+"""vlm — quick vision chat against the main local model (Qwen4 reads images).
 
 Attach images by passing file paths, http(s) URLs, or data: URIs as
 arguments; everything else is the prompt. Local paths are sent as absolute
@@ -16,8 +16,25 @@ import shlex
 import sys
 import urllib.request
 
-PORT = os.environ.get("VLM_PORT", "8001")
-MODEL = os.environ.get("VLM_MODEL", "mlx-community/Qwen3-VL-30B-A3B-Instruct-4bit")
+
+def settings(env_file: str, environ) -> tuple:
+    """(port, model) of the main server: environment first, then the repo's .env.
+
+    The model name must match the server's MLX_MODEL exactly, or mlx_vlm.server
+    unloads its model to fetch the one named."""
+    values = {}
+    if os.path.isfile(env_file):
+        for line in open(env_file):
+            key, sep, value = line.strip().partition("=")
+            if sep and not key.startswith("#"):
+                values[key.strip()] = value.strip().strip("\"'")
+    values.update(environ)
+    return (values.get("MLX_PORT", "8000"),
+            values.get("MLX_MODEL", "lmstudio-community/Qwen4-35B-A3B-MLX-4bit"))
+
+
+ENV_FILE = os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", ".env")
+PORT, MODEL = settings(ENV_FILE, os.environ)
 URL = f"http://127.0.0.1:{PORT}/v1/chat/completions"
 
 

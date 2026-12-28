@@ -40,3 +40,17 @@ def test_make_content_attaches_image_url():
     content = vlm.make_content("what is this", ["/tmp/x.png"])
     assert {"type": "text", "text": "what is this"} in content
     assert {"type": "image_url", "image_url": {"url": "/tmp/x.png"}} in content
+
+
+def test_settings_follow_the_main_server(tmp_path):
+    # Qwen4 reads images, so vlm talks to the main server. It must send the exact
+    # MLX_MODEL the server loaded, or mlx_vlm.server unloads it to fetch another.
+    env = tmp_path / ".env"
+    env.write_text("# comment\nMLX_MODEL=/models/qwen4\nMLX_PORT=8000\nVLM_MODEL=old\n")
+    assert vlm.settings(str(env), {}) == ("8000", "/models/qwen4")
+
+
+def test_environment_overrides_dotenv(tmp_path):
+    env = tmp_path / ".env"
+    env.write_text("MLX_MODEL=/models/qwen4\nMLX_PORT=8000\n")
+    assert vlm.settings(str(env), {"MLX_PORT": "9000"}) == ("9000", "/models/qwen4")

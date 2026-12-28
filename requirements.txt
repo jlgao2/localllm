@@ -1,5 +1,5 @@
 mlx-lm
-mlx-vlm
+mlx-vlm>=0.8.4  # Qwen4 support
 huggingface_hub[cli]
 fastapi
 uvicorn[standard]

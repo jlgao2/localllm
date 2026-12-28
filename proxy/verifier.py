@@ -22,6 +22,7 @@ _KEY_VAR = {
     "anthropic": "ANTHROPIC_API_KEY",
     "openai": "OPENAI_API_KEY",
     "deepseek": "DEEPSEEK_API_KEY",
+    "zai": "ZAI_API_KEY",
     "openai-compatible": "VERIFIER_API_KEY",
 }
 
@@ -90,6 +91,8 @@ def _call_openai_compatible(provider: str, question: str, draft: str) -> str:
     kwargs = {"api_key": os.environ[_KEY_VAR[provider]]}
     if provider == "deepseek":
         kwargs["base_url"] = "https://api.deepseek.com"
+    elif provider == "zai":
+        kwargs["base_url"] = "https://api.z.ai/api/paas/v4/"
     elif provider == "openai-compatible":
         base = os.environ.get("VERIFIER_BASE_URL", "").strip()
         if not base:

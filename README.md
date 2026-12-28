@@ -6,12 +6,13 @@ harness.
 
 ## Components
 
-- **Engine** — `mlx_lm.server` runs Qwen3.6-35B-A3B (4-bit MLX) on `:8000`.
+- **Engine** — `mlx_vlm.server` runs Qwen4-35B-A3B (4-bit MLX, ~33 GB in use) on
+  `:8000`. It reads images too. Reasoning is off unless a request sets
+  `reasoning_effort` (`low` / `high` / `xhigh`); the proxy doesn't set it.
 - **Verify-correct proxy** — `:8100`; drafts locally, then a cloud model verifies
   and corrects. Degrades to the local draft if no key / offline.
 - **`llm`** — quick verified chat.
-- **`vlm`** — quick vision chat (image + prompt) against the opt-in vision
-  server on `:8001`.
+- **`vlm`** — quick vision chat (image + prompt) against the same model on `:8000`.
 - **`hermes chat`** — the agent harness (tools, memory, multi-step).
 
 ## Setup
@@ -30,7 +31,6 @@ harness.
 | `llm` | interactive verified chat |
 | `llm "a question"` | one-shot verified answer |
 | `cmd \| llm "instruction"` | pipe stdin into a verified one-shot |
-| `locallmm vision-start` / `vision-stop` | start/stop the opt-in vision server |
 | `vlm "what's this?" img.png` | one-shot vision query (image path/URL + prompt) |
 | `agent` | preflight the stack, then `hermes chat` from cwd |
 | `hermes chat` | agentic assistant (auto-loads `AGENTS.md` from cwd) |
@@ -46,24 +46,19 @@ cd ~/Projects/myrepo && agent
 
 ## Vision
 
-Image understanding runs on a separate, **opt-in** server (`mlx_vlm.server`
-with Qwen3-VL-30B-A3B on `:8001`). It is *not* started by `locallmm start` — at
-48 GB you don't want the vision and text models resident at once — so bring it
-up only when you need it:
+Qwen4 reads images itself, so vision uses the main server started by
+`locallmm start` — there is no separate vision server.
 
 ```
-locallmm vision-start            # loads the VL model (~20-40s first time)
 vlm "what's in this screenshot?" shot.png
 vlm describe ~/Pictures/diagram.jpg
 cat context.txt | vlm "use this, then read the chart" chart.png
-locallmm vision-stop             # free the memory when done
 ```
 
 Any argument that is an existing file, an `http(s)://` URL, or a `data:` URI is
 attached as an image; everything else is the prompt. Vision goes straight to the
-VL server — it does not pass through the verify-correct proxy.
-
-Change the model or port with `VLM_MODEL` / `VLM_PORT` in `.env`.
+MLX server — it does not pass through the verify-correct proxy. `vlm` reads
+`MLX_PORT` / `MLX_MODEL` from `.env`.
 
 ## Using the local model in Hermes Agent
 
@@ -72,8 +67,11 @@ Hermes Agent's `lmstudio` provider is wired to the local MLX server via
 untouched — to run the agent on the local model:
 
 ```
-hermes chat --provider lmstudio --model mlx-community/Qwen3.6-35B-A3B-4bit-DWQ
+hermes chat --provider lmstudio --model <your MLX_MODEL value from .env>
 ```
+
+Use the exact `MLX_MODEL` value: `mlx_vlm.server` unloads its model to fetch
+whatever model a request names.
 
 Or switch to it mid-session with Hermes's `/model` command.
 
@@ -86,22 +84,22 @@ config.
 
 ## Configuration (`.env`)
 
-- `MLX_MODEL` — swap the local model (any MLX model on Hugging Face).
-  Tested alternates:
-  - `mlx-community/Qwen3-Coder-30B-A3B-Instruct-4bit` — code-tuned, same
-    MoE shape as the default
-  - `mlx-community/gemma-4-26b-a4b-it-4bit` — smaller, lower memory
+- `MLX_MODEL` — the local model: a Hugging Face id or a local folder that
+  mlx-vlm can load. Default `lmstudio-community/Qwen4-35B-A3B-MLX-4bit`.
+  Anything calling `:8000` directly must send this exact name as `model`.
 - `VERIFIER_PROVIDER` / `VERIFIER_MODEL` — pick the cloud verifier and cost tier:
   - `anthropic` + `claude-opus-4-7` — max quality
   - `anthropic` + `claude-sonnet-4-6` — balanced (default)
   - `deepseek` + `deepseek-v4-flash` (cheapest) or `deepseek-v4-pro` (flagship reasoner)
+  - `zai` + `glm-5.2` — Z.AI flagship, 1M context (OpenAI-compatible)
   - `openai` + a GPT model — alternative
   - `openai-compatible` + `VERIFIER_BASE_URL` — any other OpenAI-compatible API
 
 ## Troubleshooting
 
 - `mlx: not responding` → check `.run/mlx.log`; the model may still be loading.
-- Out of memory → switch `MLX_MODEL` to the smaller Gemma 4 alternate.
+- Out of memory → stop other heavy apps (simulators), or switch `MLX_MODEL` to a
+  smaller model such as `mlx-community/Qwen3.8-27B-4bit` (about half the memory).
 - Answers tagged `⚠ unverified` → no verifier API key set; add one to `.env`.
 - The MLX server **auto-restarts** if it crashes — `bin/mlx-supervisor` wraps it; crash history stays in `.run/mlx.log`.
 - Heavy agentic use exhausting GPU memory? Raise the limit: `sudo bash macos/install-gpu-limit.sh`.
