@@ -10,7 +10,7 @@ verify-correct proxy, and the Pi harness. See `README.md` for user-facing docs.
 - `bin/llm` — quick verified chat CLI (stdlib urllib)
 - `proxy/verify_proxy.py` — FastAPI OpenAI-compatible proxy on :8100
 - `proxy/verifier.py` — multi-provider cloud verifier (anthropic | openai | deepseek | openai-compatible)
-- `macos/com.locallmm.gpulimit.plist` — LaunchDaemon to raise GPU memory cap
+- `macos/com.localllm.gpulimit.plist` — LaunchDaemon to raise GPU memory cap
 - `.env` — secrets and config (NEVER commit)
 
 ## Commands
@@ -32,4 +32,4 @@ verify-correct proxy, and the Pi harness. See `README.md` for user-facing docs.
 
 - `.run/` (PID + log files, runtime state)
 - `.venv/` (regenerate from `requirements.txt` instead)
-- `macos/com.locallmm.gpulimit.plist` (LaunchDaemon, needs sudo to reinstall)
+- `macos/com.localllm.gpulimit.plist` (LaunchDaemon, needs sudo to reinstall)

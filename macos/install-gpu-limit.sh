@@ -7,8 +7,12 @@ set -euo pipefail
 
 [ "$(id -u)" -eq 0 ] || { echo "Please run with sudo:  sudo bash $0"; exit 1; }
 
-SRC="$(cd "$(dirname "$0")" && pwd)/com.locallmm.gpulimit.plist"
-DEST="/Library/LaunchDaemons/com.locallmm.gpulimit.plist"
+SRC="$(cd "$(dirname "$0")" && pwd)/com.localllm.gpulimit.plist"
+DEST="/Library/LaunchDaemons/com.localllm.gpulimit.plist"
+
+# Earlier name of the same job
+OLD="/Library/LaunchDaemons/com.locallmm.gpulimit.plist"
+if [ -f "$OLD" ]; then launchctl bootout system "$OLD" 2>/dev/null || true; rm "$OLD"; fi
 
 cp "$SRC" "$DEST"
 chown root:wheel "$DEST"

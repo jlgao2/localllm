@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
     <key>Label</key>
-    <string>com.locallmm.gpulimit</string>
+    <string>com.localllm.gpulimit</string>
     <key>ProgramArguments</key>
     <array>
         <string>/usr/sbin/sysctl</string>
