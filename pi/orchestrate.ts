@@ -36,6 +36,16 @@ export async function sort(model: string, text: string, previous?: { text: strin
 	return /complex/i.test((await response.json()).choices[0].message.content ?? "");
 }
 
+const dollars = (n: number) => (n < 0.01 ? "under $0.01" : `$${n.toFixed(2)}`);
+
+// Rough cost of one complex request. Measured on two small refactors: 4 calls, about 700 tokens
+// written per call, about 3,000 tokens of instructions. Long jobs make more calls and cost more.
+export function estimate(cost: { input: number; output: number; cacheRead: number }, contextTokens: number): number {
+	const calls = 4;
+	const prompt = contextTokens + 3000;
+	return (prompt * cost.input + (calls - 1) * prompt * cost.cacheRead + calls * 700 * cost.output) / 1e6;
+}
+
 function runWorker(model: string, task: string, cwd: string, signal?: AbortSignal): Promise<string> {
 	return new Promise((resolve, reject) => {
 		const args = ["-e", fileURLToPath(import.meta.url), "--provider", "local", "--model", model, "--thinking", "low", "--no-session", "-p", task];
@@ -101,6 +111,15 @@ export default function (pi: ExtensionAPI) {
 		if (count > 2) return { block: true, reason: "You already ran this exact call twice and have its result above. Use it, or do something different." };
 	});
 
+	let spent = 0; // cloud cost of the current request
+	pi.on("message_end", (event) => {
+		if (event.message.role === "assistant") spent += event.message.usage?.cost?.total ?? 0;
+	});
+	pi.on("agent_settled", (_event, ctx) => {
+		if (spent > 0) ctx.ui.notify(`this request cost ${dollars(spent)}`, "info");
+		spent = 0;
+	});
+
 	pi.on("input", async (event, ctx) => {
 		// Messages sent while a run is going belong to that run.
 		if (event.source === "extension" || event.streamingBehavior || !localModel) return { action: "continue" };
@@ -117,6 +136,10 @@ export default function (pi: ExtensionAPI) {
 			const tools = pi.getActiveTools().filter((t) => t !== "delegate");
 			pi.setActiveTools(complex ? [...tools, "delegate"] : tools);
 			pi.setThinkingLevel(complex ? "high" : "low");
+			if (complex) {
+				const guess = estimate(target.cost, ctx.getContextUsage()?.tokens ?? 0);
+				ctx.ui.notify(`sending to ${CLOUD_MODEL}, roughly ${dollars(guess)}; more for a long job`, "info");
+			}
 			ctx.ui.setStatus("route", complex ? `cloud: ${CLOUD_MODEL}` : "local");
 		} else if (complex) {
 			ctx.ui.notify(`no key for ${CLOUD_PROVIDER}, staying local`, "warning");

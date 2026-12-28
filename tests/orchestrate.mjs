@@ -1,9 +1,9 @@
-// Run: node tests/repeat_guard.mjs
+// Run: node tests/orchestrate.mjs
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
 const source = stripTypeScriptTypes(readFileSync(new URL("../pi/orchestrate.ts", import.meta.url), "utf8")).replace(/^import .*typebox.*$/m, "const Type = { Object: (x) => x, String: (x) => x };");
-const { default: load } = await import("data:text/javascript," + encodeURIComponent(source));
+const { default: load, estimate } = await import("data:text/javascript," + encodeURIComponent(source));
 const on = {};
 load({ on: (name, fn) => (on[name] = fn), registerTool() {}, registerCommand() {} });
 let aborted = false;
@@ -21,3 +21,14 @@ on.agent_start(); aborted = false;
 for (let i = 0; i < 8; i++) { assert.equal(call(`edit ${i}`, "edit"), false); assert.equal(call("pytest"), false); }
 assert.equal(aborted, false);
 console.log("repeat guard ok");
+
+// Real cost of the two small refactors this is based on: $0.018 and $0.013 at these rates.
+const rates = { input: 1.32, output: 3.96, cacheRead: 0.044 };
+assert.ok(estimate(rates, 0) > 0.01 && estimate(rates, 0) < 0.03);
+assert.ok(estimate(rates, 100_000) > estimate(rates, 0) + 0.1);
+const notes = [];
+const ui = { ui: { notify: (text) => notes.push(text) } };
+for (const total of [0.012, 0.008]) on.message_end({ message: { role: "assistant", usage: { cost: { total } } } });
+on.agent_settled({}, ui); on.agent_settled({}, ui);
+assert.deepEqual(notes, ["this request cost $0.02"]); // added up once, then reset
+console.log("cost ok");

@@ -79,6 +79,9 @@ The local model first sorts each request (about 2 seconds). Simple ones stay on 
 Mac. Complex ones go to `CLOUD_MODEL` (default `deepseek/deepseek-v4-pro`), which plans
 and hands legwork back to the local model with a `delegate` tool (`pi/orchestrate.ts`).
 
+Before a cloud request Pi shows a rough cost, and afterwards what it came to. These are
+list prices built into Pi (DeepSeek's peak rate; off-peak is half). Local work is free.
+
 **A complex request sends the whole conversation so far to that provider, including any
 file contents in it.** To stop that: `/route local` inside Pi, `ROUTE=local agent`, or
 `ROUTE=local` in `.env`. `/route cloud` forces the cloud and `/route auto` goes back.
