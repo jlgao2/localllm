@@ -21,6 +21,7 @@ fi
 setting() { sed -n "s/^$1=\([^ #]*\).*/\1/p" "$ROOT/.env" 2>/dev/null | tail -1; }
 export LOCALLLM_RUNNING="$model"
 export CLOUD_MODEL="${CLOUD_MODEL:-$(setting CLOUD_MODEL)}" ROUTE="${ROUTE:-$(setting ROUTE)}"
+export CLOUD_DAILY_LIMIT="${CLOUD_DAILY_LIMIT:-$(setting CLOUD_DAILY_LIMIT)}"
 export DEEPSEEK_API_KEY="${DEEPSEEK_API_KEY:-$(setting DEEPSEEK_API_KEY)}" ZAI_API_KEY="${ZAI_API_KEY:-$(setting ZAI_API_KEY)}"
 
 exec pi -e "$ROOT/pi/orchestrate.ts" --provider local --model "$model" --thinking low "$@"

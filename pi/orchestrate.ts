@@ -1,6 +1,9 @@
 // Sends complex requests to a cloud model, which plans and hands legwork back to the local one.
 // Loaded by bin/agent. The local model does the sorting; if that fails, the request stays local.
 import { spawn } from "node:child_process";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
@@ -8,6 +11,9 @@ import { Type } from "typebox";
 const LOCAL = `http://127.0.0.1:${process.env.MLX_PORT ?? 8000}/v1/chat/completions`;
 const [CLOUD_PROVIDER, CLOUD_MODEL] = (process.env.CLOUD_MODEL || "deepseek/deepseek-v4-pro").split("/");
 const WORKER_TIMEOUT_MS = 5 * 60_000;
+const SESSIONS = join(homedir(), ".pi/agent/sessions");
+const limit = Number.parseFloat(process.env.CLOUD_DAILY_LIMIT ?? "");
+const DAILY_LIMIT = Number.isNaN(limit) ? 10 : limit; // dollars; a blank or mistyped setting must not mean "no limit"
 
 const SORT = `You sort requests for a coding assistant. Reply with one word.
 COMPLEX: needs planning or judgement across several files or steps, such as designing, refactoring, migrating, hard debugging with an unknown cause, security or architecture review, or weighing options.
@@ -48,6 +54,24 @@ export function estimate(cost: { input: number; output: number; cacheRead: numbe
 
 // Everything a saved chat has cost, including summaries of long chats.
 const chatCost = (entries: any[]) => entries.reduce((sum, e) => sum + ((e.usage ?? e.message?.usage)?.cost?.total ?? 0), 0);
+
+// Spent since midnight in all saved chats plus the open one. Forked chats repeat entries, so count each id once.
+function spentToday(open: any[]): number {
+	const midnight = new Date().setHours(0, 0, 0, 0);
+	const today = new Map<string, any>();
+	const add = (e: any) => Date.parse(e.timestamp) >= midnight && today.set(e.id, e);
+	open.forEach(add);
+	for (const name of existsSync(SESSIONS) ? (readdirSync(SESSIONS, { recursive: true }) as string[]) : []) {
+		const path = join(SESSIONS, name);
+		if (!name.endsWith(".jsonl") || statSync(path).mtimeMs < midnight) continue;
+		for (const line of readFileSync(path, "utf8").split("\n")) {
+			try {
+				add(JSON.parse(line));
+			} catch {} // a line still being written
+		}
+	}
+	return chatCost([...today.values()]);
+}
 
 function runWorker(model: string, task: string, cwd: string, signal?: AbortSignal): Promise<string> {
 	return new Promise((resolve, reject) => {
@@ -123,6 +147,12 @@ export default function (pi: ExtensionAPI) {
 		spent = 0;
 	});
 
+	pi.on("turn_end", (_event, ctx) => {
+		if (ctx.model?.provider === "local" || spentToday(ctx.sessionManager.getEntries()) < DAILY_LIMIT) return;
+		ctx.ui.notify(`stopped: today's cloud limit of $${DAILY_LIMIT} is used up`, "warning");
+		ctx.abort();
+	});
+
 	pi.on("input", async (event, ctx) => {
 		// Messages sent while a run is going belong to that run.
 		if (event.source === "extension" || event.streamingBehavior || !localModel) return { action: "continue" };
@@ -133,6 +163,10 @@ export default function (pi: ExtensionAPI) {
 			} catch (error) {
 				ctx.ui.notify(`could not sort the request, staying local: ${error}`, "warning");
 			}
+		}
+		if (complex && spentToday(ctx.sessionManager.getEntries()) >= DAILY_LIMIT) {
+			ctx.ui.notify(`today's cloud limit of $${DAILY_LIMIT} is used up, staying local`, "warning");
+			complex = false;
 		}
 		const target = complex ? ctx.modelRegistry.find(CLOUD_PROVIDER, CLOUD_MODEL) : ctx.modelRegistry.find("local", localModel);
 		if (target && (await pi.setModel(target))) {

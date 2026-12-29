@@ -83,6 +83,10 @@ Before a cloud request Pi shows a rough cost, and afterwards what it came to. Th
 list prices built into Pi (DeepSeek's peak rate; off-peak is half). Local work is free.
 The message also gives the chat's total so far; `localllm costs` lists every saved chat.
 
+Cloud spending stops at $10 a day (`CLOUD_DAILY_LIMIT`), counted from midnight over all
+saved chats. After that requests stay local, and a cloud job that crosses the limit is
+stopped after the reply that crossed it. Runs with `--no-session` are not remembered.
+
 **A complex request sends the whole conversation so far to that provider, including any
 file contents in it.** To stop that: `/route local` inside Pi, `ROUTE=local agent`, or
 `ROUTE=local` in `.env`. `/route cloud` forces the cloud and `/route auto` goes back.
