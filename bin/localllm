@@ -82,13 +82,43 @@ status() {
   _up "$PROXY_PORT" && echo "proxy: responding on :$PROXY_PORT" || echo "proxy: not responding on :$PROXY_PORT"
 }
 
+# What each saved Pi chat has cost, newest last. Same sum as chatCost in pi/orchestrate.ts.
+costs() {
+  python3 - "$HOME/.pi/agent/sessions" <<'PY'
+import datetime, json, pathlib, sys
+
+rows = []
+for path in pathlib.Path(sys.argv[1]).rglob("*.jsonl"):
+    start, folder, title, cost = "", "", "", 0.0
+    for line in path.open():
+        try:
+            entry = json.loads(line)
+        except ValueError:
+            continue  # a chat that is still being written
+        message = entry.get("message") or {}
+        if entry.get("type") == "session":
+            start, folder = entry["timestamp"], pathlib.Path(entry["cwd"]).name
+        if message.get("role") == "user" and not title:
+            content = message["content"]
+            title = content if isinstance(content, str) else " ".join(p.get("text", "") for p in content)
+        usage = entry.get("usage") or message.get("usage") or {}
+        cost += (usage.get("cost") or {}).get("total", 0)
+    if start:
+        rows.append((start, cost, folder, " ".join(title.split())[:60]))
+for start, cost, folder, title in sorted(rows):
+    when = datetime.datetime.fromisoformat(start.replace("Z", "+00:00")).astimezone()
+    print(f"{when:%Y-%m-%d %H:%M}  ${cost:<7.3f} {folder:<16} {title}")
+PY
+}
+
 case "${1:-}" in
   start)       start "${2:-}" ;;
   stop)        stop ;;
   restart)     stop; start "${2:-}" ;;
   status)      status ;;
   running)     running ;;
+  costs)       costs ;;
   engine)      engine "${2:-$LOCAL_MODEL}" ;;
   strata-args) strata_args "${2:-$LOCAL_MODEL}" ;;
-  *) echo "usage: localllm {start|stop|restart|status} [qwen|muse|inkling]"; exit 1 ;;
+  *) echo "usage: localllm {start|stop|restart|status} [qwen|muse|inkling] | costs"; exit 1 ;;
 esac

@@ -46,6 +46,9 @@ export function estimate(cost: { input: number; output: number; cacheRead: numbe
 	return (prompt * cost.input + (calls - 1) * prompt * cost.cacheRead + calls * 700 * cost.output) / 1e6;
 }
 
+// Everything a saved chat has cost, including summaries of long chats.
+const chatCost = (entries: any[]) => entries.reduce((sum, e) => sum + ((e.usage ?? e.message?.usage)?.cost?.total ?? 0), 0);
+
 function runWorker(model: string, task: string, cwd: string, signal?: AbortSignal): Promise<string> {
 	return new Promise((resolve, reject) => {
 		const args = ["-e", fileURLToPath(import.meta.url), "--provider", "local", "--model", model, "--thinking", "low", "--no-session", "-p", task];
@@ -116,7 +119,7 @@ export default function (pi: ExtensionAPI) {
 		if (event.message.role === "assistant") spent += event.message.usage?.cost?.total ?? 0;
 	});
 	pi.on("agent_settled", (_event, ctx) => {
-		if (spent > 0) ctx.ui.notify(`this request cost ${dollars(spent)}`, "info");
+		if (spent > 0) ctx.ui.notify(`this request cost ${dollars(spent)}, this chat so far ${dollars(chatCost(ctx.sessionManager.getEntries()))}`, "info");
 		spent = 0;
 	});
 

@@ -81,6 +81,7 @@ and hands legwork back to the local model with a `delegate` tool (`pi/orchestrat
 
 Before a cloud request Pi shows a rough cost, and afterwards what it came to. These are
 list prices built into Pi (DeepSeek's peak rate; off-peak is half). Local work is free.
+The message also gives the chat's total so far; `localllm costs` lists every saved chat.
 
 **A complex request sends the whole conversation so far to that provider, including any
 file contents in it.** To stop that: `/route local` inside Pi, `ROUTE=local agent`, or

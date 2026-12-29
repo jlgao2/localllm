@@ -27,8 +27,16 @@ const rates = { input: 1.32, output: 3.96, cacheRead: 0.044 };
 assert.ok(estimate(rates, 0) > 0.01 && estimate(rates, 0) < 0.03);
 assert.ok(estimate(rates, 100_000) > estimate(rates, 0) + 0.1);
 const notes = [];
-const ui = { ui: { notify: (text) => notes.push(text) } };
+const usage = (total) => ({ cost: { total } });
+const saved = [ // a chat with an earlier request, a free local reply, and a paid summary
+	{ type: "message", message: { role: "assistant", usage: usage(0.5) } },
+	{ type: "message", message: { role: "assistant", usage: usage(0) } },
+	{ type: "message", message: { role: "user" } },
+	{ type: "compaction", usage: usage(0.1) },
+	{ type: "message", message: { role: "assistant", usage: usage(0.02) } },
+];
+const ui = { ui: { notify: (text) => notes.push(text) }, sessionManager: { getEntries: () => saved } };
 for (const total of [0.012, 0.008]) on.message_end({ message: { role: "assistant", usage: { cost: { total } } } });
 on.agent_settled({}, ui); on.agent_settled({}, ui);
-assert.deepEqual(notes, ["this request cost $0.02"]); // added up once, then reset
+assert.deepEqual(notes, ["this request cost $0.02, this chat so far $0.62"]); // added up once, then reset
 console.log("cost ok");
